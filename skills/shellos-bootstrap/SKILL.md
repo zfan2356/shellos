@@ -102,16 +102,15 @@ installation (`dsh-tui doctor` must report the pinned profile, the tracked
 settings must be byte-identical, and the launcher symlink must resolve into
 the profile).
 
-Test the remote UI from a kitty-managed connection:
+Open the remote editor from the Mac:
 
 ```bash
-kitten ssh <ssh-alias>
-tode <project-path>
+tode --ssh <ssh-alias> <project-path>
 ```
 
-`KITTY_LISTEN_ON` must be present remotely. Plain `ssh` cannot provide the
-forwarded kitty control channel needed for the local overlay. Worktree Review
-follows the opened repository and current Git branch automatically, and opens
-the saved layout immediately when enabled. Tode `v0.2.0` does not forward a
-trailing `--review` through its native SSH transport. See
-`docs/remote-server.md`.
+The Mac connects to code-server on the remote loopback. Do not enable kitty
+`forward_remote_control`; the remote `tode <project-path>` command only prints
+this local invocation. Worktree Review follows the opened repository and
+current Git branch automatically, and opens the saved layout immediately when
+enabled. Tode `v0.2.0` does not forward a trailing `--review` through its
+native SSH transport. See `docs/remote-server.md`.

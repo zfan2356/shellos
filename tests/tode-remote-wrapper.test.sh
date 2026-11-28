@@ -13,58 +13,48 @@ mkdir -p "$work/bin" "$work/home/.config/shellos" "$work/home/.local/bin" \
 cat > "$work/home/.config/shellos/remote-tode.env" <<'EOF'
 TODE_REMOTE_SSH_HOST='CVM'
 EOF
-cat > "$work/bin/kitten" <<'EOF'
-#!/bin/sh
-while [ "$#" -gt 0 ] && [ "$1" != /bin/sh ]; do
-  shift
-done
-"$@"
-exit 0
-EOF
-cat > "$work/home/.local/bin/tode" <<'EOF'
+cat > "$work/home/.local/bin/tode-pixel" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$@" > "$TODE_TEST_ARGS"
 exit "${TODE_TEST_STATUS:-0}"
 EOF
-chmod +x "$work/bin/kitten" "$work/home/.local/bin/tode"
+chmod +x "$work/home/.local/bin/tode-pixel"
 
 run_wrapper() {
   HOME="$work/home" \
     PATH="$work/bin:/usr/bin:/bin" \
-    KITTY_LISTEN_ON=unix:test \
-    KITTY_WINDOW_ID=1 \
+    KITTY_LISTEN_ON="${KITTY_LISTEN_ON-}" \
+    KITTY_WINDOW_ID="${KITTY_WINDOW_ID-}" \
+    TODE_PIXEL_BIN="$work/home/.local/bin/tode-pixel" \
     TODE_TEST_ARGS="$work/args" \
     TODE_TEST_STATUS="${1:-0}" \
-    "$REPO/scripts/tode-remote-wrapper" "$work/project with spaces"
+    "$REPO/scripts/tode-remote-wrapper" ${2+"$2"}
 }
 
-output=$(run_wrapper)
-[[ "$output" == "opening locally in the current kitty window: $work/project with spaces" ]]
-diff -u <(printf '%s\n' --ssh 'ssh CVM' "$work/project with spaces") "$work/args"
-
-failure=$(printf '\n' | run_wrapper 23 2>&1)
-grep -Fq "tode could not open $work/project with spaces through SSH target CVM (exit 23)" \
-  <<< "$failure"
-if grep -Fq "opened locally" <<< "$failure"; then
-  echo "wrapper still reports a failed launch as opened" >&2
+output=$(run_wrapper 0 "$work/project with spaces")
+printf '%s\n' "$output" | grep -Fq "Open it from the Mac."
+printf '%s\n' "$output" | grep -Fq "tode --ssh 'CVM' '$work/project with spaces'"
+if [ -e "$work/args" ]; then
+  echo "a folder open must not start the remote GUI" >&2
   exit 1
 fi
 
-cat > "$work/home/.local/bin/tode-pixel" <<'EOF'
-#!/bin/sh
-printf '%s\n' 'http://127.0.0.1:12345/?folder=%2Fproject+with+spaces'
-EOF
-chmod +x "$work/home/.local/bin/tode-pixel"
-run_wrapper >/dev/null
-diff -u <(printf '%s\n' --ssh 'ssh CVM' --ready-url 'http://127.0.0.1:12345/?folder=%2Fproject+with+spaces') "$work/args"
+KITTY_LISTEN_ON=unix:test KITTY_WINDOW_ID=1 \
+  output=$(run_wrapper 0 "$work/project with spaces")
+printf '%s\n' "$output" | grep -Fq "tode --ssh 'CVM' '$work/project with spaces'"
+if [ -e "$work/args" ]; then
+  echo "kitty remote control must not launch the editor" >&2
+  exit 1
+fi
 
-mkdir -p "$work/home/.local/lib/tode/vendor/terminal-browser/bin" "$work/home/.local/share/tode"
-cp "$work/home/.local/bin/tode" "$work/home/.local/lib/tode/vendor/terminal-browser/bin/terminal-browser"
-touch "$work/home/.local/share/tode/browser-preload.js" "$work/home/.local/share/tode/browser-main.js"
-run_wrapper >/dev/null
-diff -u <(printf '%s\n' open --app-mode --ssh 'ssh CVM' \
-  'http://127.0.0.1:12345/?folder=%2Fproject+with+spaces' \
-  "--preload=$work/home/.local/share/tode/browser-preload.js" \
-  "--main-script=$work/home/.local/share/tode/browser-main.js") "$work/args"
+run_wrapper 0 --version >/dev/null
+diff -u <(printf '%s\n' --version) "$work/args"
+
+missing=$(run_wrapper 0 "$work/missing" 2>&1 || true)
+grep -Fq "no such directory: $work/missing" <<< "$missing"
+
+rm -f "$work/home/.config/shellos/remote-tode.env"
+hostless=$(run_wrapper 0 "$work/project with spaces" 2>&1 || true)
+grep -Fq "TODE_REMOTE_SSH_HOST is missing" <<< "$hostless"
 
 echo "tode remote wrapper tests: ok"

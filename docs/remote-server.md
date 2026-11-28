@@ -7,32 +7,23 @@ repository.
 
 ## Private SSH inputs
 
-Keep SSH keys and aliases outside the public repository. Connect with
-`kitten ssh <ssh-alias>` rather than plain `ssh`; this installs kitty shell
-integration and forwards its remote-control socket.
+Keep SSH keys and aliases outside the public repository. A shell on the
+remote can use `kitten ssh <ssh-alias>`; that installs kitty shell integration.
+Leave `forward_remote_control` off. Turning it on reverse-forwards the local
+kitty control socket onto the remote host, which is not part of opening Tode.
 
 The local-only `~/.config/kitty/ssh.conf` needs an entry such as:
 
 ```text
 hostname <your-remote-host-patterns>
 login_shell zsh
-forward_remote_control yes
+forward_remote_control no
 ```
 
-The alias passed to `kitten ssh` must match the `hostname` pattern. On the
-remote, verify the connection before troubleshooting tode:
-
-```bash
-test -n "$KITTY_LISTEN_ON"
-command -v kitten
-```
-
-Plain `ssh` does not provide this environment and cannot open the local overlay.
 The SSH alias is case-sensitive and must also match the alias passed to the
 last complete ShellOS reinstall. If the alias is renamed or its case changes,
-rerun the complete installer with the new spelling. A local Tode startup error
-is kept visible in the overlay until Enter is pressed instead of being reported
-as a successful open.
+rerun the complete installer with the new spelling. Open the editor from the
+Mac with that same alias.
 
 ## Installation and updates
 
@@ -79,23 +70,24 @@ once after replacing an environment and reload the editor.
 
 ## Usage
 
-From a connection opened with `kitten ssh`:
+Open a remote folder from the Mac. The local client connects to the host and
+renders the UI locally; code-server stays on the remote loopback, the same
+split VS Code uses for its server.
 
 ```bash
-tode <remote-project-path>
+tode --ssh <ssh-alias> <remote-project-path>
 ```
 
-The remote `tode` wrapper asks the local kitty to launch local tode with its
-native `--ssh` transport as an `overlay-main`. Closing the editor reveals the
-same remote shell. Worktree Review follows the opened repository and current
-Git branch automatically; when enabled, it immediately opens the first branch
-change in the saved layout (Side-by-Side by default). Use the Review status bar
-button to close or reopen it. The tracked Tode workbench patch lets changed
-Explorer files open their review directly, without briefly opening and closing
-the source tab first. The pinned Tode `v0.2.0` SSH transport does not
-forward a trailing `--review` argument, so the repository does not advertise
-that spelling for remote sessions. Leading flags are delegated to the pinned
-remote pixel launcher when appropriate.
+Running `tode <remote-project-path>` on the host does not open a window. It
+prints that local command. Server flags such as `--version` and `--serve`
+still run on the remote installation. Worktree Review follows the opened
+repository and current Git branch automatically; when enabled, it immediately
+opens the first branch change in the saved layout (Side-by-Side by default).
+Use the Review status bar button to close or reopen it. The tracked Tode
+workbench patch lets changed Explorer files open their review directly,
+without briefly opening and closing the source tab first. The pinned Tode
+`v0.2.0` SSH transport does not forward a trailing `--review` argument, so
+the repository does not advertise that spelling for remote sessions.
 
 The local terminal-browser supervises its SSH SOCKS master. If a network
 interruption kills that master while the remote Tode services remain alive,
@@ -142,20 +134,20 @@ costs; changing folders still creates distinct upstream bundles.
 
 ### Ready-server launch path
 
-The paired-host wrapper probes `tode --serve --ready-url <folder>`. This checks
-the recorded server/injector processes and listeners without importing a
-profile, listing extensions, querying terminal colors, or starting services.
-When ready, the local overlay launches terminal-browser directly with the
-generated Tode preload/main scripts. Missing browser scripts use the Tode
-`--ssh <target> --ready-url <url>` path to generate them. A stopped server falls
-back to the original bundle/setup path. This fast path relies on the full
-ShellOS reinstall to synchronize the two machines' canonical settings and
-extensions; it deliberately does not reimport the Mac profile on every folder
-open. Normal direct `tode --ssh` launches keep their upstream bundle behavior.
+A local `tode --ssh <alias> --ready-url <url>` launch can skip bundle setup
+when the remote server is already listening. The ready-url probe checks the
+recorded server/injector processes and listeners without importing a profile,
+listing extensions, querying terminal colors, or starting services. When the
+browser scripts exist, terminal-browser opens that URL directly. A stopped
+server uses the original bundle/setup path. This relies on the full ShellOS
+reinstall to synchronize the two machines' canonical settings and extensions;
+it deliberately does not reimport the Mac profile on every folder open.
+Normal `tode --ssh <alias> <path>` launches keep their upstream bundle behavior.
 
-The wrapper passes its installer-verified SSH target as `ssh <target>`, avoiding
-terminal-browser's interactive-shell alias lookup (about 0.91 seconds on the
-measured Mac). This is not a change to arbitrary user-entered SSH aliases.
+Pass the installer-verified OpenSSH alias as `<alias>`. Terminal-browser then
+invokes `ssh` from the local PATH. It can expand a simple shell alias for
+`ssh`, but it does not execute shell functions, so a function wrapped around
+`ssh` is not the target it uses.
 Browser-daemon startup runs in parallel with SSH connection establishment, and
 socket polling uses 25 ms rather than 200 ms. Electron's default
 `window-all-closed` behavior is suppressed so the existing daemon idle timer
@@ -226,11 +218,13 @@ replaced. Run `bash tests/homebrew-update.test.sh` to verify fallback behavior.
 
 The generated `TODE_REMOTE_SSH_HOST` must be an SSH target that works from the
 Mac, not merely a remote hostname or a shell shortcut. The installer writes
-its `<ssh-alias>` argument verbatim; the remote wrapper passes it unchanged
-to local `tode --ssh`. Tode's terminal-browser opens its tunnel with `ssh`
-from the local PATH. It can expand simple shell aliases for `ssh`, but does
-not execute shell functions. Kitty's `ssh.conf` controls bootstrap and remote
-control; it does not replace OpenSSH's `~/.ssh/config` host mapping.
+its `<ssh-alias>` argument verbatim, and the remote `tode` command prints it
+in the local `tode --ssh` command. Tode's terminal-browser opens its tunnel
+with `ssh` from the local PATH. It can expand simple shell aliases for `ssh`,
+but does not execute shell functions. Kitty's `ssh.conf` controls bootstrap;
+it does not replace OpenSSH's `~/.ssh/config` host mapping. Leave
+`forward_remote_control` off so kitty does not reverse-forward its control
+socket.
 
 Before changing anything, inspect the exact target in the remote env file and
 compare each spelling on the Mac:
@@ -252,12 +246,10 @@ published reinstall above. This regenerates `remote-tode.env`; do not hand-edit
 the installed wrapper or env file, or blindly lowercase arbitrary SSH targets.
 Keep private hostnames, addresses, keys, and mappings outside this repository.
 
-Finally, reconnect in kitty with `kitten ssh <ssh-alias>`, run
-`tode <remote-project-path>`, and verify that the remote editor actually loads.
-A successful kitty `launch` response only confirms creation of an overlay, not
-SSH or editor readiness. The wrapper keeps failed local launches visible with
-their exit status until Enter is pressed. Complete reinstalls back up the
-wrapper itself as well as its launcher symlink so existing changes survive.
+Finally, on the Mac run `tode --ssh <ssh-alias> <remote-project-path>` and
+verify that the editor loads. The remote command only prints that same
+invocation. Complete reinstalls back up the wrapper itself as well as its
+launcher symlink so existing changes survive.
 
 ### Remote runtime compatibility
 
