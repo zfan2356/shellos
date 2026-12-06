@@ -155,7 +155,16 @@ if [[ -f "$PROFILE_MANIFEST" ]]; then
 else
   echo "install-dsh-tui: bootstrapping profile at $PROFILE_DIR"
 fi
-run dsh plugin --profile dsh-tui add "@deepseek-harness-tui/dsh-tui@$DSH_TUI_VERSION"
+plugin_env=("DSH_HOME=$DSH_HOME")
+modules="$PROFILE_DIR/node_modules/.modules.yaml"
+if [[ -f "$modules" ]]; then
+  # pnpm appends the versioned subdirectory to the configured store root.
+  store_dir=$(sed -n 's/^storeDir: //p' "$modules")
+  if [[ "$store_dir" =~ ^(/.+)/v[0-9]+$ ]]; then
+    plugin_env+=("npm_config_store_dir=${BASH_REMATCH[1]}")
+  fi
+fi
+run env "${plugin_env[@]}" dsh plugin --profile dsh-tui add "@deepseek-harness-tui/dsh-tui@$DSH_TUI_VERSION"
 
 # Repo state is decisive: the tracked configuration replaces whatever the
 # machine had, after keeping a timestamped copy of the previous file.

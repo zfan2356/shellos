@@ -100,7 +100,8 @@ class DirectTests(unittest.TestCase):
             server.restrict_source('192.0.2.3', '192.0.2.2', 8791)
             calls = [c.args for c in run.call_args_list]
             self.assertIn(
-                ('/usr/sbin/iptables', '-w', '5', '-A', 'SHTODE8791', '-j', 'REJECT', '--reject-with', 'tcp-reset'),
+                ('/usr/sbin/iptables', '-w', '5', '-A', 'SHTODE8791', '-p', 'tcp',
+                 '-j', 'REJECT', '--reject-with', 'tcp-reset'),
                 calls,
             )
             self.assertTrue(any(c[-7:] == ('tcp', '-d', '192.0.2.3', '--dport', '8791', '-j', 'SHTODE8791') for c in calls))

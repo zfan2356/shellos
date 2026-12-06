@@ -21,6 +21,9 @@ actually runs and no profile rebuild is needed to follow an upgrade.
 
 Bump a pin in `dsh/versions.env`, commit, and run the complete reinstall; the
 installer only shells out to npm when the installed version differs.
+For an existing profile, the plugin refresh uses the pnpm store recorded in
+`node_modules/.modules.yaml`. This lets profiles created with a different
+store refresh in place.
 
 ## Repository-owned configuration
 

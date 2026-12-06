@@ -42,7 +42,7 @@ def restrict_source(bind, client, port):
     probe = subprocess.run([ipt, "-w", "5", "-S", chain], capture_output=True)
     if probe.returncode:
         run(ipt, "-w", "5", "-N", chain)
-    reject = ["-j", "REJECT", "--reject-with", "tcp-reset"]
+    reject = ["-p", "tcp", "-j", "REJECT", "--reject-with", "tcp-reset"]
     if subprocess.run([ipt, "-w", "5", "-C", chain, *reject], capture_output=True).returncode:
         run(ipt, "-w", "5", "-A", chain, *reject)
     for source in (bind, client):
@@ -188,4 +188,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except subprocess.CalledProcessError as error:
+        detail = error.stderr.strip() or f"exit status {error.returncode}"
+        raise SystemExit(f"tode-direct-server: {Path(error.cmd[0]).name}: {detail}")
