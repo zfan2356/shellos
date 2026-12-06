@@ -25,8 +25,9 @@ commit, push, formal fast-forward pull, and then restart this full reinstall.
 ## Prerequisites
 
 The local host is macOS arm64 with Homebrew, Git, curl, Node/npx, and Python 3.
-The paired host is reachable by an SSH alias and supports Linux x64
-or arm64. Keep private connection data in the user's SSH config and
+The paired host is reachable by direct SSH and HTTPS on the configured editor
+port. It requires Linux x64 or arm64, OpenSSL and root access for iptables. Keep private
+connection data in the user's SSH config and
 `~/.config/kitty/ssh.conf`, never in the public repository.
 
 The official tode CDN may be unavailable. The repository installer downloads
@@ -102,15 +103,13 @@ installation (`dsh-tui doctor` must report the pinned profile, the tracked
 settings must be byte-identical, and the launcher symlink must resolve into
 the profile).
 
-Open the remote editor from the Mac:
+In a new Kitty SSH session using the paired alias, open the remote editor:
 
 ```bash
-tode --ssh <ssh-alias> <project-path>
+tode <project-path>
 ```
 
-The Mac connects to code-server on the remote loopback. Do not enable kitty
-`forward_remote_control`; the remote `tode <project-path>` command only prints
-this local invocation. Worktree Review follows the opened repository and
-current Git branch automatically, and opens the saved layout immediately when
-enabled. Tode `v0.2.0` does not forward a trailing `--review` through its
-native SSH transport. See `docs/remote-server.md`.
+The Kitty overlay opens the authenticated editor over direct HTTPS. From a
+local Kitty tab, `tode --ssh <ssh-alias> <project-path>` uses the same transport.
+Kitty `forward_remote_control` stays off. Worktree Review follows the opened
+repository and current Git branch. See `docs/remote-server.md`.

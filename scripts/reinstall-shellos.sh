@@ -5,15 +5,16 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO/scripts/tode-extension-inventory.sh"
+source "$REPO/scripts/ssh-direct.sh"
 FORMAL_REPO="$HOME/wxg/shellos"
 SSH_HOST="${1:-}"
 PORT="${2:-8791}"
 
-if [[ $# -lt 1 || $# -gt 2 || ! "$SSH_HOST" =~ ^[A-Za-z0-9._-]+$ ]]; then
+if [[ $# -lt 1 || $# -gt 2 || ! "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   echo "usage: $0 <ssh-alias> [port]" >&2
   exit 2
 fi
-if [[ ! "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
+if [[ ! "$PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( PORT < 1024 || PORT > 65535 )); then
   echo "invalid port: $PORT" >&2
   exit 2
 fi
@@ -98,12 +99,14 @@ case "$(uname -m)" in
   x86_64|amd64|aarch64|arm64) ;;
   *) echo "unsupported paired-host architecture: $(uname -m)" >&2; exit 1 ;;
 esac
-for command in awk curl find grep install python3 sed sort tar; do
+for command in awk curl find grep install openssl python3 sed sort tar; do
   command -v "$command" >/dev/null 2>&1 || {
     echo "required paired-host command not found: $command" >&2
     exit 1
   }
 done
+[[ -x /usr/sbin/iptables ]] || { echo "paired ShellOS host needs iptables" >&2; exit 1; }
+[[ "$(id -u)" == 0 ]] || { echo "paired ShellOS host must manage the editor port firewall" >&2; exit 1; }
 command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || {
   echo "paired ShellOS host needs sha256sum or shasum" >&2
   exit 1
@@ -117,6 +120,9 @@ for source in \
   "$HOME/.config/kitty/kitty.conf" \
   "$HOME/.config/kitty/current-theme.conf" \
   "$HOME/.config/kitty/macos-launch-services-cmdline" \
+  "$HOME/.config/kitty/ssh.conf" \
+  "$HOME/.config/kitty/tode/open-remote.py" \
+  "$HOME/.config/kitty/tode/peer" \
   "$HOME/.config/kitty/tode/keybinds.kitty.conf" \
   "$HOME/.local/share/tode/shortcuts.json" \
   "$HOME/.local/share/tode/theme"; do
@@ -139,6 +145,12 @@ install -m 644 "$REPO/kitty/macos-launch-services-cmdline" \
   "$HOME/.config/kitty/macos-launch-services-cmdline"
 install -m 644 "$REPO/kitty/tode/keybinds.kitty.conf" \
   "$HOME/.config/kitty/tode/keybinds.kitty.conf"
+install -m 644 "$REPO/kitty/tode/open-remote.py" "$HOME/.config/kitty/tode/open-remote.py"
+(
+  umask 077
+  printf '%s %s\n' "$SSH_HOST" "$PORT" > "$HOME/.config/kitty/tode/peer"
+)
+python3 "$REPO/scripts/configure-kitty-ssh.py" "$HOME/.config/kitty/ssh.conf"
 
 tode --shutdown >/dev/null 2>&1 || true
 SHELLOS_FULL_REINSTALL=1 \
@@ -153,6 +165,8 @@ install -m 644 "$REPO/tode/theme/live-theme.json" "$HOME/.local/share/tode/theme
 install -m 644 "$REPO/tode/theme/inject.css" "$HOME/.local/share/tode/theme/inject.css"
 install -m 644 "$REPO/tode/theme/palette.json" "$HOME/.local/share/tode/palette.json"
 ln -sfn "$REPO/scripts/tode-remote" "$HOME/.local/bin/tode-remote"
+cmp "$REPO/kitty/tode/open-remote.py" "$HOME/.config/kitty/tode/open-remote.py"
+[[ "$(cat "$HOME/.config/kitty/tode/peer")" == "$SSH_HOST $PORT" ]]
 
 for skill_name in shellos shellos-bootstrap; do
   for skill_root in "$HOME/.codex/skills" "$HOME/.claude/skills"; do
@@ -224,6 +238,7 @@ grep -Fq 'shellos: ssh-tunnel-reconnect v3' \
 SHELLOS_FULL_REINSTALL=1 "$REPO/scripts/patch-terminal-browser-startup.sh" --check
 SHELLOS_FULL_REINSTALL=1 "$REPO/scripts/patch-tode-ready-url.sh" --check
 SHELLOS_FULL_REINSTALL=1 "$REPO/scripts/patch-tode-theme.sh" --check
+SHELLOS_FULL_REINSTALL=1 "$REPO/scripts/patch-tode-direct.sh" --check
 grep -Fq 'shellos: cmd-right-click navigateBack v2' \
   "$HOME/.local/lib/tode/dist/browser/preload.js"
 grep -Fq 'shellos: cmd-right-click navigateBack v2' \

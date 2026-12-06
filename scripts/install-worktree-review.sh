@@ -3,6 +3,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO/scripts/ssh-direct.sh"
 SSH_HOST="${1:-}"
 
 if [[ "${SHELLOS_FULL_REINSTALL:-}" != 1 ]]; then
@@ -17,7 +18,7 @@ for command in node npx; do
   }
 done
 
-if [[ -n "$SSH_HOST" && ! "$SSH_HOST" =~ ^[A-Za-z0-9._-]+$ ]]; then
+if [[ -n "$SSH_HOST" && ! "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   echo "usage: $0 [ssh-alias]" >&2
   exit 2
 fi

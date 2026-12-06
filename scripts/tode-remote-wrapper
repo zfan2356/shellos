@@ -1,9 +1,5 @@
 #!/bin/sh
-# Remote-side `tode`. The editor runs on the Mac and connects to this host
-# the way VS Code connects to its server: the Mac opens SSH and reaches
-# code-server on the remote loopback. This command does not open a window
-# and does not ask kitty to reverse-forward its control socket.
-# Installed only by the complete ShellOS reinstall entrypoint.
+# Ask the paired Kitty window to open the workspace over direct HTTPS.
 set -eu
 
 CONFIG_HOME=${XDG_CONFIG_HOME:-"$HOME/.config"}
@@ -24,25 +20,30 @@ shell_quote() {
   printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
 }
 
-# Flags address the remote server, the same role as code-server's own CLI.
 case "${1:-}" in
+  --shutdown)
+    python3 "$HOME/.local/share/shellos/tode-direct-server.py" stop --port "$TODE_REMOTE_PORT"
+    pixel "$@"
+    ;;
   -*) pixel "$@" ;;
 esac
 
 project=${1:-.}
-project=$(cd "$project" 2>/dev/null && pwd) || {
+project=$(CDPATH= cd "$project" 2>/dev/null && pwd -P) || {
   echo "no such directory: ${1:-.}" >&2
   exit 1
 }
+
+if [ -t 1 ] && [ -n "${SSH_TTY:-}" ] && [ "${TERM:-}" = xterm-kitty ] && \
+   [ -z "${TMUX:-}${STY:-}" ]; then
+  encoded=$(printf '%s' "$project" | base64 | tr -d '\n')
+  printf '\033]1337;SetUserVar=shellos_tode=%s\007' "$encoded"
+fi
 
 if [ -z "${TODE_REMOTE_SSH_HOST:-}" ]; then
   echo "TODE_REMOTE_SSH_HOST is missing from $CONFIG" >&2
   exit 1
 fi
 
-printf '%s\n' "code-server for this folder stays on this host." \
-  "Open it from the Mac. The Mac connects here; this host does not connect back:" \
-  "" \
-  "  tode --ssh $(shell_quote "$TODE_REMOTE_SSH_HOST") $(shell_quote "$project")" \
-  ""
-exit 0
+printf 'Mac Kitty launcher: tode-remote %s %s\n' \
+  "$(shell_quote "$TODE_REMOTE_SSH_HOST")" "$(shell_quote "$project")"

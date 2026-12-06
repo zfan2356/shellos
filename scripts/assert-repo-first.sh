@@ -19,6 +19,14 @@ required=(
   scripts/install-kitty-release.sh
   scripts/tode-extension-inventory.sh
   scripts/tode-remote
+  scripts/tode-remote-wrapper
+  scripts/tode-direct-server.py
+  scripts/tode-direct-browser.cjs
+  scripts/prepare-direct-assets.py
+  scripts/patch-tode-direct.sh
+  scripts/ssh-direct.sh
+  scripts/configure-kitty-ssh.py
+  kitty/tode/open-remote.py
   scripts/patch-terminal-browser-startup.sh
   scripts/patch-terminal-browser-drag.sh
   scripts/patch-tode-ready-url.sh

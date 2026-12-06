@@ -1,16 +1,13 @@
 # Pairing ShellOS with a remote development server
 
-The remote machine runs code-server while the local kitty/tode renderer shows
-the UI. No editor pixels cross the network. The entire remote installation,
-including every compatibility patch, is generated from the committed ShellOS
-repository.
+The remote host serves code-server over authenticated HTTPS. The Mac renders
+it in Kitty and uses direct SSH to start or check the server.
 
 ## Private SSH inputs
 
-Keep SSH keys and aliases outside the public repository. A shell on the
-remote can use `kitten ssh <ssh-alias>`; that installs kitty shell integration.
-Leave `forward_remote_control` off. Turning it on reverse-forwards the local
-kitty control socket onto the remote host, which is not part of opening Tode.
+Keep SSH keys and aliases outside the public repository. The Mac needs
+direct access to the paired host on its SSH and editor HTTPS ports. The
+installer turns off Kitty SSH remote-control forwarding.
 
 The local-only `~/.config/kitty/ssh.conf` needs an entry such as:
 
@@ -43,8 +40,8 @@ The installer replaces the remote tode installation with the release pinned by
 form of canonical editor settings, restores the exact extension inventory and
 Worktree Review, and installs the tracked remote wrapper. It then installs the
 pinned dsh CLI and dsh-tui on the same host and writes the tracked harness
-configuration; see `docs/dsh-tui.md`. The private alias,
-compatibility port, and login shell are written to the remote-only
+configuration. See `docs/dsh-tui.md`. The private alias,
+HTTPS port, and login shell are written to the remote-only
 `~/.config/shellos/remote-tode.env`; this file contains connection identity,
 not behavior or patch logic.
 
@@ -70,118 +67,40 @@ once after replacing an environment and reload the editor.
 
 ## Usage
 
-Open a remote folder from the Mac. The local client connects to the host and
-renders the UI locally; code-server stays on the remote loopback, the same
-split VS Code uses for its server.
+After reinstalling, open a new Kitty tab and connect with the paired OpenSSH
+alias. In that SSH session, run:
 
 ```bash
+tode <remote-project-path>
+```
+
+The wrapper sends the folder path as a terminal user variable. Kitty handles
+it only from the active pane whose foreground SSH process uses the paired
+alias. Closing the overlay returns to that SSH shell. Server flags such as
+`--version` still execute on the remote host.
+
+From a local Kitty shell, either command opens the same workspace over HTTPS.
+The wrapper prints `tode-remote` for use when the SSH shell is inside tmux or
+screen.
+
+```bash
+tode-remote <ssh-alias> <remote-project-path>
 tode --ssh <ssh-alias> <remote-project-path>
 ```
 
-Running `tode <remote-project-path>` on the host does not open a window. It
-prints that local command. Server flags such as `--version` and `--serve`
-still run on the remote installation. Worktree Review follows the opened
-repository and current Git branch automatically; when enabled, it immediately
-opens the first branch change in the saved layout (Side-by-Side by default).
-Use the Review status bar button to close or reopen it. The tracked Tode
-workbench patch lets changed Explorer files open their review directly,
-without briefly opening and closing the source tab first. The pinned Tode
-`v0.2.0` SSH transport does not forward a trailing `--review` argument, so
-the repository does not advertise that spelling for remote sessions.
+Run `tode-remote --check <ssh-alias> <remote-project-path>` to verify TLS and
+login without opening an editor. The default HTTPS port is 8791. Both client
+commands use the installer-configured port for the paired alias.
 
-The local terminal-browser supervises its SSH SOCKS master. If a network
-interruption kills that master while the remote Tode services remain alive,
-it recreates the tunnel on the same local port, reapplies that window's proxy,
-discards Chromium's stale connections, and reloads every editor tab. Each SSH
-window leases its own persistent browser partition so another Tode window cannot
-replace its proxy or tear it down when closing. Partitions are isolated by the
-exact SSH target and concurrent window slot. Closing a window releases its slot
-only after pending proxy work and connection teardown finish; the next window
-reuses its disk cache with a new proxy connection. This avoids downloading the
-editor assets again for every folder while retaining multi-window isolation.
-The first launch for a host or an additional concurrent slot still has a cold
-cache. Explicit `--partition` values retain their original behavior.
-The launcher reports transport
-and editor recovery separately; after `reconnected <host>` the editor should be
-usable without reopening Tode.
+The remote server binds the address from the authenticated SSH connection.
+Its editor port accepts the authenticated client address and the server
+itself. The Mac retrieves the TLS certificate over SSH and uses it to verify
+code-server over HTTPS. The login cookie is scoped to the editor origin, and
+the general code-server port proxy is disabled. The service stays up after
+closing the editor and starts on demand after a reboot.
 
-`Ctrl+Shift+Q` is an unconditional emergency exit for the Tode browser window,
-including app mode where ordinary browser shortcuts are disabled. Use it if the
-SSH host remains unreachable or recovery cannot reload the editor. A white
-editor that keeps logging WebSocket code 1006 without a recovery status means
-the reconnect patch is absent or the configured SSH host is still unreachable.
-
-### Startup cache verification
-
-Run `bash tests/patch-terminal-browser-ssh-reconnect.test.sh` for cache-slot
-isolation, reuse, failed startup, and close/reconnect races. The optional real
-Electron test uses disposable user data and restarts Electron between cold and
-warm reads:
-
-```bash
-ELECTRON_BIN=/path/to/electron node tests/electron-ssh-cache.test.cjs
-```
-
-It also checks an ephemeral-session baseline. By default it serves a local
-cacheable fixture; set `SHELLOS_CACHE_TEST_URL` to a cacheable editor asset over
-a temporary SSH forward to measure real remote reads without opening a
-workspace or modifying the installed browser profile. This measures asset
-loading, not end-to-end editor readiness. On October 13, 2026, a 17.8 MB remote
-workbench asset took 534 ms cold, 46 ms from the persistent cache after restarting
-Electron, and 500 ms in a fresh ephemeral session. First-ever startup, SSH
-connection setup, bundle preparation, and extension activation remain separate
-costs; changing folders still creates distinct upstream bundles.
-
-### Ready-server launch path
-
-A local `tode --ssh <alias> --ready-url <url>` launch can skip bundle setup
-when the remote server is already listening. The ready-url probe checks the
-recorded server/injector processes and listeners without importing a profile,
-listing extensions, querying terminal colors, or starting services. When the
-browser scripts exist, terminal-browser opens that URL directly. A stopped
-server uses the original bundle/setup path. This relies on the full ShellOS
-reinstall to synchronize the two machines' canonical settings and extensions;
-it deliberately does not reimport the Mac profile on every folder open.
-Normal `tode --ssh <alias> <path>` launches keep their upstream bundle behavior.
-
-Pass the installer-verified OpenSSH alias as `<alias>`. Terminal-browser then
-invokes `ssh` from the local PATH. It can expand a simple shell alias for
-`ssh`, but it does not execute shell functions, so a function wrapped around
-`ssh` is not the target it uses.
-Browser-daemon startup runs in parallel with SSH connection establishment, and
-socket polling uses 25 ms rather than 200 ms. Electron's default
-`window-all-closed` behavior is suppressed so the existing daemon idle timer
-actually controls its lifetime. The idle grace period is 15 minutes, retaining
-the browser process but not closed editor windows; `tode --shutdown` still stops
-it explicitly. SSH tunnels remain isolated and close with their windows.
-
-### Workbench startup measurements
-
-`tests/prepare-tode-startup-benchmark.sh` prepares an isolated remote installation,
-copied profile/extensions, and two tiny test folders under `/tmp`. It uses only
-the existing code-server binary and does not change the installed profile.
-`tests/tode-startup-benchmark.cjs` launches the disposable local installation in
-a real kitty window, waits for `code/didStartWorkbench`, then closes only the
-test window. Set `KITTY_TEST_SOCKET` to the kitty control socket. Optional
-`KITTY_TEST_WINDOW` selects an overlay parent; `SHELLOS_BENCH_DIRECT=1` measures
-the ready wrapper's direct-browser path. The JSON report separates time before
-navigation from workbench initialization. `SHELLOS_STARTUP_RESOURCES=1` adds
-CDP resource timings, and the disposable directory retains the full Tode marks
-and child-process trace for diagnosis.
-
-On October 13, 2026, consecutive overlay launches of the ready-server path took
-1189, 1154, and 1097 ms from the Mac launch request to the workbench startup mark.
-The workbench itself accounted for 733–814 ms. These are not sub-second
-end-to-end results: they exclude the remote wrapper probe, use tiny folders,
-and do not establish completion of Explorer loading or language-server startup.
-The first browser launch and stopped-server fallback are slower. Do not treat
-the earlier single-asset cache result as an editor startup SLA. Run
-`node tests/tode-startup.test.cjs` for ready/fallback, URL validation, parallel
-startup, and daemon lifecycle regression checks.
-
-The historical `scripts/tode-remote <ssh-host> [remote-path] [port]` launcher
-remains a tracked compatibility/debugging tool, but it is not an installation
-path.
+Worktree Review uses the remote branch and repository. The Review status bar
+button closes or reopens its view. `Ctrl+Shift+Q` closes the Tode window.
 
 ## Tabs and the ssh kitten
 
@@ -214,47 +133,19 @@ not redirected. The retry gives the failed updater's children two seconds to
 release Homebrew's update lock before starting a new updater. This preflight completes before any Tode installation is
 replaced. Run `bash tests/homebrew-update.test.sh` to verify fallback behavior.
 
-### SSH target resolution
+### SSH and HTTPS reachability
 
-The generated `TODE_REMOTE_SSH_HOST` must be an SSH target that works from the
-Mac, not merely a remote hostname or a shell shortcut. The installer writes
-its `<ssh-alias>` argument verbatim, and the remote `tode` command prints it
-in the local `tode --ssh` command. Tode's terminal-browser opens its tunnel
-with `ssh` from the local PATH. It can expand simple shell aliases for `ssh`,
-but does not execute shell functions. Kitty's `ssh.conf` controls bootstrap;
-it does not replace OpenSSH's `~/.ssh/config` host mapping. Leave
-`forward_remote_control` off so kitty does not reverse-forward its control
-socket.
+Kitty identifies the paired host from the local SSH process. Check the alias
+with `ssh -G <ssh-alias>` and use the same spelling originally passed to the
+installer. For a renamed alias, rerun the full installer to regenerate the
+local pairing and `remote-tode.env`.
 
-Before changing anything, inspect the exact target in the remote env file and
-compare each spelling on the Mac:
+If the wrapper only prints the local command, open a new Kitty tab and
+reconnect using the paired alias. The watcher is attached to newly created
+windows. A printed command inside tmux or screen is expected.
 
-```bash
-type -a <ssh-alias>
-alias <ssh-alias>
-functions <ssh-alias>
-command -v ssh
-ssh -G <ssh-alias> | grep -E '^(hostname|user|port|identityfile) '
-ssh -o BatchMode=yes -o ConnectTimeout=10 <ssh-alias> 'hostname'
-```
-
-Do not infer a case mismatch solely from a lowercase name in a DNS error.
-Compare `ssh -G` output and real connections: an unmatched spelling may fall
-back to DNS, the local username, and port 22 even when another spelling works.
-When the saved target is stale, use the verified OpenSSH alias for the complete
-published reinstall above. This regenerates `remote-tode.env`; do not hand-edit
-the installed wrapper or env file, or blindly lowercase arbitrary SSH targets.
-Keep private hostnames, addresses, keys, and mappings outside this repository.
-
-Finally, on the Mac run `tode --ssh <ssh-alias> <remote-project-path>` and
-verify that the editor loads. The remote command only prints that same
-invocation. Complete reinstalls back up the wrapper itself as well as its
-launcher symlink so existing changes survive.
-
-### Remote runtime compatibility
-
-On old or headless Linux hosts, Electron may need glibc compatibility, sandbox,
-or GPU handling. Diagnose read-only, then implement the solution as a tracked
-ShellOS script or patch. Publish it and run the complete reinstall on both
-machines. Never keep the commands in private notes, modify the live remote
-installation, or skip the local reinstall because a change appears remote-only.
+If the overlay opens with a connection error, run `tode-remote --check` from
+the Mac and check direct reachability of both the SSH and editor ports. The
+native server writes its log alongside `server.json` under
+`~/.config/shellos/direct/<port>/` on the remote host. Reinstall from the
+published ShellOS checkout if a tracked compatibility fix is needed.

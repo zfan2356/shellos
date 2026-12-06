@@ -4,6 +4,7 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+source "$REPO/scripts/ssh-direct.sh"
 SSH_HOST="${1:-}"
 PORT="${2:-8791}"
 
@@ -12,11 +13,11 @@ if [[ "${SHELLOS_FULL_REINSTALL:-}" != 1 ]]; then
   exit 1
 fi
 
-if [[ -z "$SSH_HOST" || ! "$SSH_HOST" =~ ^[A-Za-z0-9._-]+$ ]]; then
+if [[ ! "$SSH_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
   echo "usage: $0 <ssh-alias> [port]" >&2
   exit 2
 fi
-if [[ ! "$PORT" =~ ^[0-9]+$ ]] || (( PORT < 1 || PORT > 65535 )); then
+if [[ ! "$PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( PORT < 1024 || PORT > 65535 )); then
   echo "invalid port: $PORT" >&2
   exit 2
 fi
@@ -75,6 +76,8 @@ cp "$REPO/editor/keybindings.tode.json" "$work/keybindings.json"
 cp "$REPO/editor/extensions.tode.txt" "$work/extensions.tode.txt"
 cp "$REPO/scripts/tode-extension-inventory.sh" "$work/tode-extension-inventory.sh"
 cp "$REPO/scripts/tode-remote-wrapper" "$work/tode-remote-wrapper"
+cp "$REPO/scripts/tode-direct-server.py" "$REPO/scripts/prepare-direct-assets.py" \
+  "$REPO/scripts/patch-tode-direct.sh" "$work/"
 cp "$REPO/scripts/install-tode-release.sh" "$work/install-tode-release.sh"
 cp "$REPO/scripts/apply-tode-patches.sh" "$work/apply-tode-patches.sh"
 cp "$REPO/scripts/patch-terminal-browser.sh" "$work/patch-terminal-browser.sh"
@@ -98,6 +101,7 @@ TODE_PIN=$(git -C "$REPO/third-party/terminal-code" describe --tags --exact-matc
 remote_work=$(ssh "$SSH_HOST" 'mktemp -d /tmp/shellos-remote-tode.XXXXXX')
 scp -q "$work/settings.json" "$work/keybindings.json" "$work/extensions.tode.txt" \
   "$work/tode-extension-inventory.sh" \
+  "$work/tode-direct-server.py" "$work/prepare-direct-assets.py" "$work/patch-tode-direct.sh" \
   "$work/tode-remote-wrapper" "$work/install-tode-release.sh" \
   "$work/apply-tode-patches.sh" "$work/patch-terminal-browser.sh" \
   "$work/patch-terminal-browser-ssh-reconnect.sh" \
@@ -127,17 +131,20 @@ theme_dir="$HOME/.local/share/tode/theme"
 
 mkdir -p "$backup" "$bin_dir" "$share_dir" "$user_dir" "$config_dir"
 for file in "$bin_dir/tode" "$share_dir/tode-remote-wrapper" \
+  "$share_dir/tode-direct-server.py" \
   "$user_dir/settings.json" "$user_dir/keybindings.json" \
   "$HOME/.vim/ftdetect/shellos.vim" \
   "$config_dir/remote-tode.env"; do
   [ ! -e "$file" ] && [ ! -L "$file" ] && continue
   cp -a "$file" "$backup/$(basename "$file")"
 done
+python3 "$staging/tode-direct-server.py" stop --port "$port"
 if [[ -d "$theme_dir" ]]; then
   cp -a "$theme_dir" "$backup/theme"
 fi
 
 chmod +x "$staging/install-tode-release.sh" "$staging/apply-tode-patches.sh" \
+  "$staging/patch-tode-direct.sh" \
   "$staging/patch-terminal-browser.sh" \
   "$staging/patch-terminal-browser-ssh-reconnect.sh" \
   "$staging/patch-tode-ready-url.sh" \
@@ -161,11 +168,13 @@ for file in palette.json live-theme.json inject.css; do
 done
 install -m 644 "$staging/theme/palette.json" "$HOME/.local/share/tode/palette.json"
 "$bin_dir/tode" --serve --prepare --palette "$theme_dir/palette.json"
+python3 "$staging/prepare-direct-assets.py"
 
 rm -f "$bin_dir/tode-pixel"
 mv "$bin_dir/tode" "$bin_dir/tode-pixel"
 
 install -m 755 "$staging/tode-remote-wrapper" "$share_dir/tode-remote-wrapper"
+install -m 755 "$staging/tode-direct-server.py" "$share_dir/tode-direct-server.py"
 install -m 644 "$staging/settings.json" "$user_dir/settings.json"
 install -m 644 "$staging/keybindings.json" "$user_dir/keybindings.json"
 install -m 600 "$staging/remote-tode.env" "$config_dir/remote-tode.env"
@@ -173,6 +182,9 @@ mkdir -p "$HOME/.vim/ftdetect"
 install -m 644 "$staging/vim/ftdetect/shellos.vim" "$HOME/.vim/ftdetect/shellos.vim"
 cmp "$staging/vim/ftdetect/shellos.vim" "$HOME/.vim/ftdetect/shellos.vim"
 ln -sfn "$share_dir/tode-remote-wrapper" "$bin_dir/tode"
+cmp "$staging/tode-direct-server.py" "$share_dir/tode-direct-server.py"
+cmp "$staging/tode-remote-wrapper" "$share_dir/tode-remote-wrapper"
+SHELLOS_FULL_REINSTALL=1 "$staging/patch-tode-direct.sh" --check
 
 tmux kill-session -t "code-server-$port" 2>/dev/null || true
 echo "remote backup: $backup"
