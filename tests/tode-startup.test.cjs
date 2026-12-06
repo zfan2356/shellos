@@ -50,7 +50,18 @@ function sshOpen(runtime, target, options) {
         "--preload=/preload",
         "--main-script=/main",
     ];
-    return node_child_process_1.spawn(runtime.bin, argv);
+    const child = (0, node_child_process_1.spawn)(runtime.bin, argv, { stdio: "inherit" });
+    return child;
+}
+function sshForward(target, args) {
+    const { destination, hostArgs } = resolveSshDestination(target);
+    const command = args.join(" ");
+    return (0, node_child_process_1.spawnSync)("ssh", [...hostArgs, destination, command]);
+}
+function waitForExit(child) {
+    return new Promise((resolve) => {
+        child.on("exit", (code) => resolve(code ?? 0));
+    });
 }
 `);
   patch("patch-tode-ready-url.sh", work);
@@ -99,6 +110,22 @@ function sshOpen(runtime, target, options) {
   assert.equal(bundles, 0);
   assert.ok(ssh.sshOpen({ bin: "browser" }, "host", {}).includes("--ssh-bundle"));
   assert.equal(bundles, 1);
+
+  const vendorCli = path.join(work, "vendor/terminal-browser/cli/dist");
+  fs.mkdirSync(vendorCli, { recursive: true });
+  fs.writeFileSync(path.join(vendorCli, "main.js"), `function takeSshFlags(args) {
+    const target = args.find((arg) => arg.startsWith("--ssh="))?.slice("--ssh=".length);
+    return target;
+  }`);
+  patch("patch-tode-direct.sh", work);
+  execFileSync("bash", [path.join(repo, "scripts/patch-tode-ready-url.sh"), "--check", work], {
+    env: { ...process.env, SHELLOS_FULL_REINSTALL: "1" },
+  });
+  ssh.require = require;
+  ssh.node_path_1 = { default: path };
+  vm.runInContext(fs.readFileSync(path.join(work, "dist/ssh.js"), "utf8"), ssh);
+  assert.throws(() => ssh.sshOpen({}, "host", { readyUrl }), /Pass the project path/);
+  assert.equal(ssh.sshOpen({}, "host", { remotePath: "/tmp/project" }).join(":"), "host:/tmp/project");
 
   const browserRoot = path.join(work, "browser");
   for (const name of ["cli", "browser"]) fs.mkdirSync(path.join(browserRoot, name, "dist"), { recursive: true });

@@ -34,7 +34,8 @@ for (const [name, edits] of [
       /function sshOpen\(runtime, target, options\) \{[\s\S]*?const child = \(0, node_child_process_1\.spawn\)\(runtime\.bin, argv, \{ stdio: "inherit" \}\);/,
       `function sshOpen(_runtime, target, options) {
     ${mark}${aliasCheck}
-    if (options.readyUrl) throw new Error("--ready-url requires the retired SSH transport; pass the project path");
+    /* shellos: ready-url v1 */
+    if (options.readyUrl) throw new Error("Pass the project path to open it over HTTPS.");
     const launcher = node_path_1.default.join(require("node:os").homedir(), ".local", "bin", "tode-remote");
     const argv = [target, options.remotePath ?? "~"];
     if (options.split) argv.push("--split", options.split);
