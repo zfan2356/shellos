@@ -19,6 +19,7 @@ required=(
   scripts/install-kitty-release.sh
   scripts/tode-extension-inventory.sh
   scripts/tode-remote
+  scripts/tode-open-paired
   scripts/tode-remote-wrapper
   scripts/tode-direct-server.py
   scripts/tode-direct-browser.cjs

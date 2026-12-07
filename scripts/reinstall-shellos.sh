@@ -165,6 +165,8 @@ install -m 644 "$REPO/tode/theme/live-theme.json" "$HOME/.local/share/tode/theme
 install -m 644 "$REPO/tode/theme/inject.css" "$HOME/.local/share/tode/theme/inject.css"
 install -m 644 "$REPO/tode/theme/palette.json" "$HOME/.local/share/tode/palette.json"
 ln -sfn "$REPO/scripts/tode-remote" "$HOME/.local/bin/tode-remote"
+ln -sfn "$REPO/scripts/tode-open-paired" "$HOME/.local/bin/tode-open-paired"
+[[ -x "$HOME/.local/bin/tode-open-paired" ]]
 cmp "$REPO/kitty/tode/open-remote.py" "$HOME/.config/kitty/tode/open-remote.py"
 [[ "$(cat "$HOME/.config/kitty/tode/peer")" == "$SSH_HOST $PORT" ]]
 

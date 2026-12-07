@@ -41,13 +41,24 @@ import errno
 import os
 import pty
 import sys
+from urllib.parse import urlencode
 
 exe, home, project = sys.argv[1:]
-expected = b"\x1b]1337;SetUserVar=shellos_tode=" + base64.b64encode(os.fsencode(project)) + b"\x07"
-for term, tmux, emits in (("xterm-kitty", "", True), ("xterm", "", False), ("xterm-kitty", "test", False)):
+kitty = b"\x1b]1337;SetUserVar=shellos_tode=" + base64.b64encode(os.fsencode(project)) + b"\x07"
+url = "shellos-tode://open?" + urlencode({"path": project})
+paseo = f"\x1b]8;;{url}\x1b\\Open in Tode\x1b]8;;\x1b\\".encode()
+cases = (
+    ({"TERM": "xterm-kitty", "SSH_TTY": "/dev/pts/test"}, kitty),
+    ({"TERM": "xterm", "SSH_TTY": "/dev/pts/test"}, None),
+    ({"TERM": "xterm-kitty", "SSH_TTY": "/dev/pts/test", "TMUX": "test"}, None),
+    ({"PASEO_TERMINAL_ID": "test-terminal"}, paseo),
+    ({"TERM": "xterm-kitty", "SSH_TTY": "/dev/pts/test", "PASEO_TERMINAL_ID": "test-terminal"}, paseo),
+)
+for settings, expected in cases:
     pid, fd = pty.fork()
     if pid == 0:
-        env = dict(os.environ, HOME=home, TERM=term, SSH_TTY="/dev/pts/test", TMUX=tmux, STY="")
+        env = dict(os.environ, HOME=home, TERM="xterm-256color", SSH_TTY="", TMUX="", STY="", PASEO_TERMINAL_ID="")
+        env.update(settings)
         os.execve(exe, [exe, project], env)
     output = bytearray()
     try:
@@ -59,7 +70,8 @@ for term, tmux, emits in (("xterm-kitty", "", True), ("xterm", "", False), ("xte
     finally:
         os.close(fd)
     assert os.waitpid(pid, 0)[1] == 0, output
-    assert (expected in output) == emits, output
+    assert (kitty in output) == (expected == kitty), output
+    assert (paseo in output) == (expected == paseo), output
 PY
 
 run_wrapper 0 --version >/dev/null

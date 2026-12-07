@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 1 ] || [ "${1#/}" = "$1" ]; then
+  echo "usage: tode-open-paired /absolute/remote/path" >&2
+  exit 2
+fi
+
+peer="$HOME/.config/kitty/tode/peer"
+if [ ! -r "$peer" ] || ! read -r host port < "$peer"; then
+  echo "Reinstall ShellOS to pair Tode with the remote host." >&2
+  exit 1
+fi
+
+exec /usr/bin/open -n -a /Applications/kitty.app --args --single-instance --title=Tode \
+  /bin/sh -c '
+    "$@" || {
+      result=$?
+      printf "\nPress Enter to close this window..."
+      read -r _ || true
+      exit "$result"
+    }
+  ' tode "$HOME/.local/bin/tode-remote" -- "$host" "$1" "$port"

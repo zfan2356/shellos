@@ -1,5 +1,5 @@
 #!/bin/sh
-# Ask the paired Kitty window to open the workspace over direct HTTPS.
+# Hand off the workspace to the paired Mac.
 set -eu
 
 CONFIG_HOME=${XDG_CONFIG_HOME:-"$HOME/.config"}
@@ -34,7 +34,10 @@ project=$(CDPATH= cd "$project" 2>/dev/null && pwd -P) || {
   exit 1
 }
 
-if [ -t 1 ] && [ -n "${SSH_TTY:-}" ] && [ "${TERM:-}" = xterm-kitty ] && \
+if [ -t 1 ] && [ -n "${PASEO_TERMINAL_ID:-}" ]; then
+  link=$(python3 -c 'import sys; from urllib.parse import urlencode; print("shellos-tode://open?" + urlencode({"path": sys.argv[1]}))' "$project")
+  printf '\033]8;;%s\033\\Open in Tode\033]8;;\033\\\n' "$link"
+elif [ -t 1 ] && [ -n "${SSH_TTY:-}" ] && [ "${TERM:-}" = xterm-kitty ] && \
    [ -z "${TMUX:-}${STY:-}" ]; then
   encoded=$(printf '%s' "$project" | base64 | tr -d '\n')
   printf '\033]1337;SetUserVar=shellos_tode=%s\007' "$encoded"

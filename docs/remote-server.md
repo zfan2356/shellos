@@ -79,9 +79,14 @@ it only from the active pane whose foreground SSH process uses the paired
 alias. Closing the overlay returns to that SSH shell. Server flags such as
 `--version` still execute on the remote host.
 
+In a paired Paseo Desktop terminal on macOS, run the same command and click
+**Open in Tode**. Paseo confirms the external link before launching Tode in
+Kitty. The link carries the workspace path. The Mac chooses the SSH host from
+its local ShellOS pairing.
+
 From a local Kitty shell, either command opens the same workspace over HTTPS.
-The wrapper prints `tode-remote` for use when the SSH shell is inside tmux or
-screen.
+The wrapper prints `tode-remote` for terminals without the handoff, including
+older Paseo clients and SSH sessions inside tmux or screen.
 
 ```bash
 tode-remote <ssh-alias> <remote-project-path>
